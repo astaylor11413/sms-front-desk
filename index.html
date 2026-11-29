@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>24/7 SMS Front Desk & Rebooking Assistant</title>
+  <style>
+    :root {
+      --bg: #f6f5f2;
+      --card: #ffffff;
+      --ink: #1a1f1c;
+      --muted: #5c6660;
+      --accent: #1e4d35;
+      --accent-soft: #e9f2ed;
+      --border: #dfe4e0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding: 24px 16px 60px;
+      line-height: 1.5;
+    }
+    .container { max-width: 860px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    h1 { font-size: 1.5rem; }
+    .subtitle { color: var(--muted); font-size: 0.92rem; }
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 10px 15px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    .btn.secondary {
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid var(--border);
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    input, textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 0.92rem;
+      font-family: inherit;
+    }
+    .reply-box {
+      background: var(--accent-soft);
+      border: 1px solid #c6ddd0;
+      border-radius: 10px;
+      padding: 14px;
+      margin-top: 14px;
+    }
+    .rebook-item {
+      border-bottom: 1px solid var(--border);
+      padding: 10px 0;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .hidden { display: none; }
+    @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>24/7 SMS Front Desk & Rebooking</h1>
+        <p class="subtitle">Instant inquiry replies, booking routing, and 30-day client rebooking nudges.</p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn secondary" id="seedBtn" type="button">Seed Past Clients</button>
+        <button class="btn secondary" id="rebookBtn" type="button">Check 30-Day Rebookings</button>
+      </div>
+    </header>
+
+    <section class="panel">
+      <form id="smsForm">
+        <div class="grid-2">
+          <div>
+            <label for="shopName">Shop / Spa Name</label>
+            <input type="text" id="shopName" value="Bushwick Glow Spa" required />
+          </div>
+          <div>
+            <label for="bookingUrl">Booking Link</label>
+            <input type="text" id="bookingUrl" value="https://cal.example.com/bushwick-glow" required />
+          </div>
+        </div>
+        <div style="margin-bottom: 12px;">
+          <label for="servicesSummary">Menu, Hours & Policies</label>
+          <textarea id="servicesSummary" rows="2" required>60-min Deep Tissue Massage ($115), Signature Glow Facial ($95), Gel Manicure ($55), Brow Lamination ($75). Open Tue-Sun 9am-8pm. 24-hour cancellation notice required.</textarea>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label for="senderName">Customer Name</label>
+            <input type="text" id="senderName" value="Jordan" />
+          </div>
+          <div>
+            <label for="senderPhone">Customer Phone</label>
+            <input type="text" id="senderPhone" value="+1-718-555-0199" />
+          </div>
+        </div>
+        <div style="margin-bottom: 14px;">
+          <label for="incomingMsg">Incoming SMS / Missed-Call Text</label>
+          <input type="text" id="incomingMsg" value="Hey do you have any facial or massage openings tomorrow evening and how much is a deep tissue?" required />
+        </div>
+        <button class="btn" id="sendBtn" type="submit">Generate Instant SMS Reply</button>
+      </form>
+
+      <div id="replyBox" class="reply-box hidden">
+        <div id="replyMeta" style="font-size:0.82rem; font-weight:700; color:var(--accent); margin-bottom:4px;"></div>
+        <div id="replyText" style="font-size:0.95rem;"></div>
+      </div>
+    </section>
+
+    <section id="rebookPanel" class="panel hidden">
+      <h2 style="font-size:1.1rem; margin-bottom:8px;">Clients Due for Rebooking (30+ Days)</h2>
+      <div id="rebookList"></div>
+    </section>
+  </div>
+
+  <script>
+    const smsForm = document.getElementById("smsForm");
+    const sendBtn = document.getElementById("sendBtn");
+    const replyBox = document.getElementById("replyBox");
+    const seedBtn = document.getElementById("seedBtn");
+    const rebookBtn = document.getElementById("rebookBtn");
+    const rebookPanel = document.getElementById("rebookPanel");
+    const rebookList = document.getElementById("rebookList");
+
+    smsForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      sendBtn.disabled = true;
+      sendBtn.textContent = "Triaging SMS...";
+      try {
+        const res = await fetch("/api/triage-sms", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            shop_name: document.getElementById("shopName").value,
+            booking_url: document.getElementById("bookingUrl").value,
+            services_summary: document.getElementById("servicesSummary").value,
+            sender_name: document.getElementById("senderName").value,
+            sender_phone: document.getElementById("senderPhone").value,
+            message: document.getElementById("incomingMsg").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Error");
+        document.getElementById("replyMeta").textContent =
+          `Intent: ${data.intent} • Service: ${data.matched_service || "General"} • Urgency: ${data.urgency}`;
+        document.getElementById("replyText").textContent = data.reply_text;
+        replyBox.classList.remove("hidden");
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = "Generate Instant SMS Reply";
+      }
+    });
+
+    seedBtn.addEventListener("click", async () => {
+      const res = await fetch("/api/seed-clients", { method: "POST" });
+      const data = await res.json();
+      seedBtn.textContent = `Seeded (${data.seeded} clients)`;
+    });
+
+    rebookBtn.addEventListener("click", async () => {
+      const res = await fetch("/api/rebooking-due?days_threshold=30");
+      const data = await res.json();
+      rebookPanel.classList.remove("hidden");
+      if (!data.clients.length) {
+        rebookList.innerHTML = "<p class='subtitle'>No clients past 30 days yet. Click Seed Past Clients first.</p>";
+        return;
+      }
+      rebookList.innerHTML = data.clients.map((c) => `
+        <div class="rebook-item">
+          <div>
+            <strong>${c.client_name}</strong> (${c.last_service}, last visit ${c.last_visit_date})
+            <div class="subtitle">${c.nudge_sms}</div>
+          </div>
+        </div>
+      `).join("");
+    });
+  </script>
+</body>
+</html>
